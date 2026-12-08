@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="logo"><span class="caret"></span>TewwwwyTyper</div>
+    <div class="ver">v0.3.0</div>
+  </header>
+
+  <main>
+    <label for="essay">Essay text</label>
+    <textarea id="essay" placeholder="Paste your essay here…" spellcheck="false"></textarea>
+    <div class="meta"><span id="wordcount">0 words</span><span class="dot">·</span><span id="charcount">0 chars</span></div>
+
+    <section class="target">
+      <label><input type="radio" name="target" value="new"> New Google Doc</label>
+      <label><input type="radio" name="target" value="tab" checked> Type into current tab (open Doc)</label>
+    </section>
+
+    <details id="settings">
+      <summary>Settings</summary>
+      <div class="row">
+        <label for="targetTime">Target finish time <span id="timeval">—</span></label>
+        <input type="range" id="targetTime" min="1" max="600" step="1" value="300">
+        <div class="tracklabels">
+          <span id="fastest">fastest —</span>
+          <span id="slowest">slowest —</span>
+        </div>
+        <div class="reczone" id="reczone">
+          <div class="recfill" id="recfill"></div>
+          <div class="recmark" id="recmark"></div>
+        </div>
+        <div class="timeinfo">
+          <div id="naturline">Natural time for this essay: —</div>
+          <div id="recline">Recommended: —</div>
+          <div id="bandline">Finishes between — and — (±15% of target)</div>
+          <div id="wpmEq">—</div>
+        </div>
+      </div>
+      <div class="row">
+        <label for="typos">Typos &amp; corrections <span id="typosval">3.5</span>%</label>
+        <input type="range" id="typos" min="0" max="10" step="0.5" value="3.5">
+      </div>
+      <div class="row check">
+        <label><input type="checkbox" id="wordByWord"> Word-by-word chunks (stricter playback)</label>
+      </div>
+      <div class="row check">
+        <label><input type="checkbox" id="breaks" checked> Idle breaks on long runs</label>
+      </div>
+      <div class="row">
+        <label for="seed">Seed <span class="hint">(blank = random)</span></label>
+        <input type="number" id="seed" placeholder="random">
+      </div>
+    </details>
+
+    <div class="controls">
+      <button id="start" class="primary">Start</button>
+      <button id="pauseResume" disabled>Pause</button>
+      <button id="stop" disabled>Stop</button>
+    </div>
+
+    <section id="progress" class="hidden">
+      <div class="bar"><div id="barfill"></div></div>
+      <div class="stats">
+        <span id="pchars">0 / 0 chars</span>
+        <span id="petime">0:00</span>
+        <span id="peeta">ETA —</span>
+        <span id="pslips">0 slips</span>
+      </div>
+      <div id="pstatus" class="status">idle</div>
+    </section>
+  </main>
+
+  <script src="../engine/typing-engine.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

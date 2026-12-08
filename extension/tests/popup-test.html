@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>TewwwwyTyper popup UI test harness</title>
+  <style>
+    body { font: 12px/1.5 monospace; margin: 12px; }
+    iframe { width: 400px; height: 900px; border: 1px solid #ccc; display: block; margin-top: 8px; }
+    #log { white-space: pre-wrap; }
+    .pass { color: #16a34a; } .fail { color: #dc2626; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <h3>popup-test harness — drives the real popup.html inside an iframe with a chrome.* shim</h3>
+  <div id="log">loading…</div>
+  <iframe id="f"></iframe>
+
+  <script>
+    // The shim source is injected into the iframe BEFORE popup.js runs.
+    var SHIM_CODE = [
+      'window.__shim = {',
+      '  storageData: {},',
+      '  messages: [],',
+      '  startResponse: { ok: true, totalSteps: 123, totalMs: 60000, kspc: 1.15 },',
+      '};',
+      'window.chrome = {',
+      '  storage: {',
+      '    local: {',
+      '      get: function (keys) {',
+      '        var out = {};',
+      '        for (var i = 0; i < keys.length; i++) {',
+      '          if (keys[i] in window.__shim.storageData) out[keys[i]] = window.__shim.storageData[keys[i]];',
+      '        }',
+      '        return Promise.resolve(out);',
+      '      },',
+      '      set: function (obj) {',
+      '        for (var k in obj) window.__shim.storageData[k] = obj[k];',
+      '        return Promise.resolve();',
+      '      },',
+      '    },',
+      '  },',
+      '  tabs: {',
+      '    sendMessage: function (tabId, msg) {',
+      '      window.__shim.messages.push(msg);',
+      '      if (msg.type === "ht-start") return Promise.resolve(window.__shim.startResponse);',
+      '      if (msg.type === "ht-ping") return Promise.resolve({ ok: true, editorReady: true });',
+      '      if (msg.type === "ht-status") return Promise.resolve({ ok: true, running: false });',
+      '      return Promise.resolve({ ok: true });',
+      '    },',
+      '    query: function () {',
+      '      return Promise.resolve([{ id: 1, url: "https://docs.google.com/document/d/abc123/edit" }]);',
+      '    },',
+      '    create: function () { return Promise.resolve({ id: 2 }); },',
+      '  },',
+      '  runtime: {',
+      '    onMessage: { addListener: function () {} },',
+      '    sendMessage: function () {},',
+      '  },',
+      '};'
+    ].join('\n');
+
+    var ESSAY = [
+      'Human typing is a rhythm, not a race. The hand learns the keyboard before the mind finishes the sentence, and the page fills at the speed of thought.',
+      '',
+      'Every correction is small evidence of attention: a letter struck, hesitated over, and replaced by the right one. That is what writing looks like from the inside.'
+    ].join('\n');
+
+    var log = document.getElementById('log');
+    var results = [];
+    window.__TEST_RESULTS = results;
+
+    function check(name, ok, detail) {
+      results.push({ name: name, ok: !!ok, detail: String(detail == null ? '' : detail) });
+      var line = document.createElement('div');
+      line.className = ok ? 'pass' : 'fail';
+      line.textContent = (ok ? 'PASS  ' : 'FAIL  ') + name + (detail ? '  [' + detail + ']' : '');
+      log.appendChild(line);
+    }
+
+    function fw() { return document.getElementById('f').contentWindow; }
+    function fe() { return fw().document; }
+    function $id(id) { return fe().getElementById(id); }
+
+    function setInput(el, value) {
+      el.value = value;
+      var E = fw().Event;
+      el.dispatchEvent(new E('input', { bubbles: true }));
+    }
+
+    function runTests() {
+      var w = fw();
+      var est = w.HTEngine.estimateTimes(ESSAY);
+      check('engine loaded in iframe', !!w.HTEngine && typeof w.HTEngine.estimateTimes === 'function');
+      check('shim loaded in iframe', !!w.__shim);
+
+      // --- empty state: readouts show em-dash, slider disabled
+      check('empty essay: slider disabled', $id('targetTime').disabled === true);
+      check('empty essay: timeval dash', $id('timeval').textContent.indexOf('—') !== -1, $id('timeval').textContent);
+
+      // --- paste essay
+      setInput($id('essay'), ESSAY);
+      var lo = Math.round(est.minPossibleMs / 1000);
+      var hi = Math.max(Math.round((2 * est.avgMs) / 1000), lo + 1);
+      var def = Math.min(Math.max(Math.round(est.avgMs / 1000), lo), hi);
+      var slider = $id('targetTime');
+
+      check('slider enabled after paste', slider.disabled === false);
+      check('slider min == minPossible', parseInt(slider.min, 10) === lo, 'min=' + slider.min + ' expected ' + lo);
+      check('slider max == 2x avg', parseInt(slider.max, 10) === hi, 'max=' + slider.max + ' expected ' + hi);
+      check('slider default == avg', parseInt(slider.value, 10) === def, 'value=' + slider.value + ' expected ' + def);
+      check('timeval shows target', $id('timeval').textContent !== '—' && $id('timeval').textContent !== '', $id('timeval').textContent);
+      check('naturline mentions natural time', /natural time/i.test($id('naturline').textContent), $id('naturline').textContent);
+      check('recline shows recommended band', /recommended/i.test($id('recline').textContent) && $id('recline').textContent.indexOf('—') === -1, $id('recline').textContent);
+      check('bandline shows 85/115 of target', /85|±15/i.test($id('bandline').textContent), $id('bandline').textContent);
+      check('wpmEq shows equivalent', /WPM equivalent/i.test($id('wpmEq').textContent), $id('wpmEq').textContent);
+      check('fastest label set', $id('fastest').textContent.indexOf('—') === -1, $id('fastest').textContent);
+      check('slowest label set', $id('slowest').textContent.indexOf('—') === -1, $id('slowest').textContent);
+
+      // bandline math: 0.85*T and 1.15*T of the current slider value
+      var tMs = parseInt(slider.value, 10) * 1000;
+      var bandText = $id('bandline').textContent;
+      check('bandline lower bound ~0.85T', bandText.indexOf(fmt(w, tMs * 0.85)) !== -1, bandText + ' vs ' + fmt(w, tMs * 0.85));
+      check('bandline upper bound ~1.15T', bandText.indexOf(fmt(w, tMs * 1.15)) !== -1, bandText + ' vs ' + fmt(w, tMs * 1.15));
+
+      // --- move slider to minimum; readConfig must emit targetMs = value*1000, no wpm
+      setInput(slider, String(lo));
+      var cfg = w.readConfig();
+      check('readConfig targetMs == slider min', cfg.targetMs === lo * 1000, JSON.stringify(cfg));
+      check('readConfig has no wpm', cfg.wpm === undefined, JSON.stringify(cfg));
+
+      // --- ratio stickiness (behavioral): drag to min, swap to a shorter essay;
+      // the slider must keep the chosen ratio, not snap to the new essay's default.
+      var ESSAY2 = ESSAY.split('\n\n')[0];
+      var est2 = w.HTEngine.estimateTimes(ESSAY2);
+      var lo2 = Math.round(est2.minPossibleMs / 1000);
+      var hi2 = Math.max(Math.round((2 * est2.avgMs) / 1000), lo2 + 1);
+      var ratio = (lo * 1000) / est.avgMs;
+      var expected = Math.min(Math.max(Math.round((ratio * est2.avgMs) / 1000), lo2), hi2);
+      setInput($id('essay'), ESSAY2);
+      check('ratio kept across essay change',
+        parseInt($id('targetTime').value, 10) === expected,
+        'value=' + $id('targetTime').value + ' expected=' + expected +
+        ' newDefault=' + Math.round(est2.avgMs / 1000));
+      check('ratio kept != new default',
+        parseInt($id('targetTime').value, 10) !== Math.round(est2.avgMs / 1000));
+
+      // back to the original essay
+      setInput($id('essay'), ESSAY);
+
+      // --- move slider to max
+      setInput(slider, String(hi));
+      cfg = w.readConfig();
+      check('readConfig targetMs == slider max', cfg.targetMs === hi * 1000, JSON.stringify(cfg));
+
+      // --- back to default-ish middle
+      setInput(slider, String(def));
+
+      // --- Start with "type into current tab": shim captures the ht-start config
+      fe().querySelector('input[name="target"][value="tab"]').checked = true;
+      $id('start').click();
+
+      return new Promise(function (resolve) {
+        setTimeout(function () {
+          var msgs = w.__shim.messages;
+          var start = null;
+          for (var i = 0; i < msgs.length; i++) if (msgs[i].type === 'ht-start') start = msgs[i];
+          check('ht-start message sent', !!start);
+          if (start) {
+            check('ht-start config.targetMs present', typeof start.config.targetMs === 'number' && start.config.targetMs > 0, JSON.stringify(start.config));
+            check('ht-start config.targetMs == slider value', start.config.targetMs === def * 1000, JSON.stringify(start.config) + ' def=' + def);
+            check('ht-start config has no wpm', start.config.wpm === undefined);
+            check('ht-start text == essay', start.text === ESSAY);
+          }
+          var status = $id('pstatus').textContent;
+          check('status line shows band', /band/i.test(status), status);
+          resolve(results);
+        }, 800);
+      });
+    }
+
+    function fmt(w, ms) {
+      // mirror of popup fmtMs for H:MM:SS / M:SS
+      var s = Math.round(ms / 1000);
+      var h = Math.floor(s / 3600);
+      var m = Math.floor((s % 3600) / 60);
+      var sec = s % 60;
+      var mm = h > 0 ? String(m).padStart(2, '0') : String(m);
+      return (h > 0 ? h + ':' : '') + mm + ':' + String(sec).padStart(2, '0');
+    }
+
+    // Build the patched popup.html: shim script + absolute asset paths, into srcdoc.
+    fetch('../popup/popup.html')
+      .then(function (r) { return r.text(); })
+      .then(function (html) {
+        var shimTag = '<script>\n' + SHIM_CODE + '\n<\/script>';
+        var patched = html
+          .replace('href="popup.css"', 'href="/popup/popup.css"')
+          .replace('<script src="popup.js"><\/script>', shimTag + '\n  <script src="/popup/popup.js"><\/script>');
+        var f = document.getElementById('f');
+        f.addEventListener('load', function () {
+          setTimeout(function () {
+            runTests().then(function (rs) {
+              var fails = rs.filter(function (r) { return !r.ok; }).length;
+              log.appendChild(document.createElement('hr'));
+              var sum = document.createElement('div');
+              sum.className = fails ? 'fail' : 'pass';
+              sum.textContent = fails ? fails + ' CHECK(S) FAILED' : 'ALL ' + rs.length + ' CHECKS PASSED';
+              log.appendChild(sum);
+              window.__TEST_DONE = true;
+            });
+          }, 300);
+        });
+        f.srcdoc = patched;
+      })
+      .catch(function (e) {
+        log.textContent = 'harness error: ' + (e && e.message ? e.message : String(e));
+        window.__TEST_DONE = true;
+      });
+  </script>
+</body>
+</html>

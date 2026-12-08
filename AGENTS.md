@@ -7,6 +7,16 @@ Companion memory files (read these for depth):
 - `DECISIONS.md` — ADR-style decision log (why each choice was made).
 - `ERRORS.md` — symptom → root cause → fix log + standing pitfalls.
 
+## Git / GitHub
+
+- Repo root is the project folder. `origin` →
+  https://github.com/Terrrtripley/TewwwwyTyper, branch `main`.
+- `gh` CLI is authenticated as Terrrtripley (keyring, https protocol), so
+  plain `git push` works without prompts.
+- **Push after every work session:** `git add -A && git commit -m "…" &&
+  git push origin main`. The repo holds research/, extension/, and all memory
+  docs (AGENTS/MEMORY/DECISIONS/ERRORS/PROGRESS).
+
 ## What this project is
 
 TewwwwyTyper (repo/project name: HumanTyper) types a pasted essay into a

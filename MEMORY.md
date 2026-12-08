@@ -90,6 +90,17 @@ Artifacts:
 - Editor input sink is a **contenteditable DIV (role=textbox)** in a same-origin
   iframe, not a `<textarea>`; Kix manages its own caret (DOM selection unreliable).
 
+## Git / GitHub
+
+- `origin` → https://github.com/Terrrtripley/TewwwwyTyper (branch `main`);
+  `gh` CLI authenticated as Terrrtripley over https (keyring), so pushes need
+  no prompts.
+- **Push after every work session:** `git add -A && git commit -m "…" &&
+  git push origin main`. Repo root = project folder (research/, extension/,
+  memory docs).
+- First commit `d054fa4` "Launch, V0.3.0" (user-created 2026-12-07, contains
+  all v0.3.0 work). Push path verified live with the memory-note commit.
+
 ## How to test
 
 - Engine: `node extension/tests/test-engine.js` (45 checks).
